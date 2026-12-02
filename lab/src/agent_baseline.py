@@ -71,7 +71,7 @@ class BaselineAgent:
                 f"Tên bạn là {facts['name']}." if facts.get("name")
                 else "Mình chưa biết tên bạn trong thread này."
             )
-        if any(cue in low for cue in ("ở đâu", "nơi ở", "sống ở", "đang ở")):
+        if any(cue in low for cue in ("ở đâu", "nơi ở", "sống", "đang ở", "còn ở", "ở ")):
             answers.append(
                 f"Nơi ở hiện tại là {facts['location']}." if facts.get("location")
                 else "Mình chưa biết nơi ở của bạn trong thread này."

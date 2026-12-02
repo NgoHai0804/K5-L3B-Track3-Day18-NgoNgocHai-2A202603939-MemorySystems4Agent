@@ -40,8 +40,17 @@ _PET_RE = re.compile(
     r"(?:\s+tên\s+([^,.;!?]+)|\s+([A-ZÀ-Ỹ][\wÀ-ỹ]*))?",
     re.IGNORECASE,
 )
+_NAME_CONNECTOR = re.compile(
+    r"\b(?:vì|và|nhưng|giờ|hiện|đang|chứ|để|nên|mà|còn|sang|tại|ở|khi|thì)\b",
+    re.IGNORECASE,
+)
 _QUESTION_WORDS = re.compile(r"\b(gì|đâu|nào)\b", re.IGNORECASE)
 _QUESTION_PHRASES = ("phải không", "đúng không", "có phải", "thế nào", "bao nhiêu")
+_REQUEST_PHRASES = (
+    "nhắc lại", "cho mình biết", "cho tôi biết", "giúp mình", "giúp tôi",
+    "tóm tắt", "liệt kê", "nói lại", "kể lại", "hãy nhắc", "hãy cho mình",
+    "hãy cho tôi", "bạn có thể nhắc", "bạn có thể cho",
+)
 
 _PREFIX_NEGATIVE_LOCATION = ("không còn ở", "không sống ở", "không phải")
 _SUFFIX_NEGATIVE_LOCATION = ("chỉ là nơi", "đi họp", "công tác", "ví dụ cũ")
@@ -120,6 +129,8 @@ def _is_question(sentence: str) -> bool:
     low = text.casefold()
     if any(phrase in low for phrase in _QUESTION_PHRASES):
         return True
+    if any(phrase in low for phrase in _REQUEST_PHRASES):
+        return True
     return bool(_QUESTION_WORDS.search(text))
 
 
@@ -152,10 +163,13 @@ def _choose_location(sentence: str) -> str | None:
 
 
 def _extract_name(sentence: str) -> str | None:
+    if any(cue in sentence.casefold() for cue in ("corgi", "chó", "mèo", "nuôi", "thú cưng")):
+        return None
     match = _NAME_RE.search(sentence)
     if not match:
         return None
-    value = normalize_text(match.group(1)).strip(" ,.;:!?")
+    value = normalize_text(match.group(1))
+    value = _NAME_CONNECTOR.split(value)[0].strip(" ,.;:!?")
     if not value or len(value) > 80:
         return None
     low = value.casefold()
@@ -239,7 +253,8 @@ def _extract_pet(sentence: str) -> str | None:
     if not match:
         return None
     animal = match.group(1).casefold()
-    name = (match.group(2) or match.group(3) or "").strip(" ,.;:!?")
+    name = normalize_text(match.group(2) or match.group(3) or "")
+    name = _NAME_CONNECTOR.split(name)[0].strip(" ,.;:!?")
     if name and "gì" in name.casefold():
         name = ""
     return f"{animal} tên {name}" if name else animal
