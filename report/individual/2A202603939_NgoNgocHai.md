@@ -5,7 +5,7 @@
 - Họ và tên: Ngô Ngọc Hải
 - MSSV: 2A202603939
 - Link repo: https://github.com/NgoHai0804/K5-L3B-Track3-Day18-NgoNgocHai-2A202603939-MemorySystems4Agent
-- Commit code đã chạy: `fb4f5f5` (CP5). Log trong `lab/results/` được sinh sau commit này.
+- Commit code/báo cáo đã chạy: `289e104` (`nopbai`, gồm CP1–CP5 + bonus). Log trong `lab/results/` được sinh từ code tại commit này.
 - Môi trường: Windows, Python `3.12.10`, chạy trong `.venv`.
 - Dependency offline: `pytest 8.4.2`, `python-dotenv 1.0.1`, `tabulate 0.9.0`.
 - Lệnh chạy chính:
