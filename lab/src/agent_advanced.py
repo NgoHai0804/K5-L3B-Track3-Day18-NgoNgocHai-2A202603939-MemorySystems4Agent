@@ -4,7 +4,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from config import LabConfig, load_config
-from memory_store import CompactMemoryManager, UserProfileStore, estimate_tokens, extract_profile_updates
+from memory_store import (
+    CompactMemoryManager,
+    UserProfileStore,
+    estimate_tokens,
+    extract_profile_updates_with_confidence,
+)
 from model_provider import build_chat_model
 
 
@@ -26,6 +31,9 @@ class AdvancedAgent:
         self.thread_tokens: dict[str, int] = {}
         self.thread_prompt_tokens: dict[str, int] = {}
         self.langchain_agent = None
+        self.turn_index = 0
+        self.fact_last_seen: dict[str, int] = {}
+        self.decay_window = int(getattr(self.config, "decay_window", 0) or 0)
 
     def reply(self, user_id: str, thread_id: str, message: str) -> dict[str, Any]:
         if self.langchain_agent is not None:
@@ -72,8 +80,32 @@ class AdvancedAgent:
             updates["pet"] = existing["pet"]
         self.profile_store.upsert_facts(user_id, updates)
 
+    def _apply_decay(self, user_id: str, touched: set[str]) -> None:
+        if self.decay_window <= 0:
+            return
+        facts = self.profile_store.facts(user_id)
+        for key in list(facts):
+            state_key = f"{user_id}::{key}"
+            if key in touched:
+                self.fact_last_seen[state_key] = self.turn_index
+                continue
+            last_seen = self.fact_last_seen.setdefault(state_key, self.turn_index)
+            if self.turn_index - last_seen > self.decay_window:
+                self.profile_store.upsert_fact(user_id, key, "")
+                self.fact_last_seen.pop(state_key, None)
+        for key in touched:
+            self.fact_last_seen[f"{user_id}::{key}"] = self.turn_index
+
     def _reply_offline(self, user_id: str, thread_id: str, message: str) -> dict[str, Any]:
-        updates = extract_profile_updates(message)
+        confidence = float(getattr(self.config, "confidence_threshold", 0.7))
+        updates = {
+            key: value
+            for key, (value, score) in extract_profile_updates_with_confidence(message).items()
+            if score >= confidence
+        }
+
+        self.turn_index += 1
+        self._apply_decay(user_id, set(updates))
         if updates:
             self._persist_updates(user_id, updates)
 

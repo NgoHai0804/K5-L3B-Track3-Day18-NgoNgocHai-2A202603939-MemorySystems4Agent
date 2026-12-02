@@ -67,6 +67,19 @@ _POSITIVE_LOCATION = (
     "làm việc ở",
     "ở ",
 )
+_STRONG_LOCATION = (
+    "đang ở",
+    "đang sống",
+    "sống ở",
+    "hiện ở",
+    "hiện đang ở",
+    "vẫn ở",
+    "chuyển sang sống ở",
+    "chuyển sang",
+    "chuyển đến",
+    "làm việc ở",
+)
+_HEDGE_WORDS = ("chắc", "có lẽ", "hình như", "nghe nói", "có thể", "đoán")
 
 _STYLE_CUES = (
     ("3 bullet", "3 bullet"),
@@ -160,6 +173,22 @@ def _choose_location(sentence: str) -> str | None:
             best_score = score
             best_name = name
     return best_name
+
+
+def _location_confidence(sentence: str, value: str) -> float:
+    normalized = normalize_text(sentence)
+    position = next(
+        (pos for name, pos in find_known_locations(normalized) if name == value),
+        None,
+    )
+    if position is None:
+        return 0.8
+    prefix = normalized[max(0, position - 35):position].casefold()
+    if any(cue in prefix for cue in _STRONG_LOCATION):
+        return 0.9
+    if "ở " in prefix:
+        return 0.85
+    return 0.8
 
 
 def _extract_name(sentence: str) -> str | None:
@@ -347,39 +376,51 @@ class UserProfileStore:
         return self.write_text(user_id, self._render(facts))
 
 
-def extract_profile_updates(message: str) -> dict[str, str]:
-    updates: dict[str, str] = {}
+def extract_profile_updates_with_confidence(message: str) -> dict[str, tuple[str, float]]:
+    updates: dict[str, tuple[str, float]] = {}
     text = normalize_text(message)
     if not text:
         return updates
     for sentence in split_sentences(text):
         if _is_question(sentence):
             continue
+        penalty = 0.25 if any(word in sentence.casefold() for word in _HEDGE_WORDS) else 0.0
+
+        def put(field: str, value: str, confidence: float) -> None:
+            updates[field] = (value, max(0.0, min(1.0, confidence - penalty)))
+
         name = _extract_name(sentence)
         if name:
-            updates["name"] = name
+            put("name", name, 0.95)
         location = _choose_location(sentence)
         if location:
-            updates["location"] = location
+            put("location", location, _location_confidence(sentence, location))
         profession = _extract_profession(sentence)
         if profession:
-            updates["profession"] = profession
+            put("profession", profession, 0.9)
         style = _extract_style(sentence)
         if style:
-            updates["response_style"] = style
+            put("response_style", style, 0.85)
         interests = _extract_interests(sentence)
         if interests:
-            updates["interests"] = interests
+            put("interests", interests, 0.75)
         drink = _extract_drink(sentence)
         if drink:
-            updates["favorite_drink"] = drink
+            put("favorite_drink", drink, 0.85)
         food = _extract_food(sentence)
         if food:
-            updates["favorite_food"] = food
+            put("favorite_food", food, 0.85)
         pet = _extract_pet(sentence)
         if pet:
-            updates["pet"] = pet
+            put("pet", pet, 0.85 if "tên" in pet.casefold() else 0.75)
     return updates
+
+
+def extract_profile_updates(message: str) -> dict[str, str]:
+    return {
+        key: value
+        for key, (value, _confidence) in extract_profile_updates_with_confidence(message).items()
+    }
 
 
 def summarize_messages(messages: list[dict[str, str]], max_items: int = 6) -> str:
